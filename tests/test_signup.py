@@ -50,6 +50,35 @@ class Signup(unittest.TestCase):
             launch.return_value.close.assert_called_once()
 
     @unittest.skipUnless(os.environ.get("MAILDESK_TEST_BROWSER") == "1", "Kiểm thử Chrome/Edge tùy chọn")
+    def test_signup_refused_in_plain_text(self):
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as pw:
+            browser = launch_browser(pw, headless=True)
+            try:
+                page = browser.new_page(service_workers="block")
+                page.route("**/*", lambda route: route.fulfill(
+                    content_type="text/html; charset=utf-8", body="<html></html>"))
+                refusal = ("<h1>Lỗi</h1><div>Rất tiếc, chúng tôi không thể tạo "
+                           "<span>Tài khoản&nbsp;Google</span> cho bạn.</div>")
+                form = '<input name="Username"><button onclick="this.disabled=true">Next</button>'
+                for path in ("/signup", "/v3/signup/error", "/ErrorPage"):
+                    with self.subTest(path=path):
+                        page.goto("https://accounts.google.com" + path)
+                        page.set_content(refusal + form)
+                        self.assertEqual(fill_step(page, set(), "An", "demo123", "test"), BLOCKED)
+                        self.assertEqual(page.locator("input").input_value(), "")
+                        self.assertTrue(page.locator("button").is_enabled())
+                page.set_content(form)
+                self.assertEqual(fill_step(page, set(), "An", "demo123", "test"), MANUAL)
+                self.assertEqual(page.locator("input").input_value(), "")
+                page.goto(SIGNUP)
+                page.set_content('<div hidden>' + refusal + '</div>' + form)
+                fill_step(page, set(), "An", "demo123", "test")
+                self.assertEqual(page.locator("input").input_value(), "demo123")
+            finally:
+                browser.close()
+
+    @unittest.skipUnless(os.environ.get("MAILDESK_TEST_BROWSER") == "1", "Kiểm thử Chrome/Edge tùy chọn")
     def test_forms_offline(self):
         from playwright.sync_api import sync_playwright
         with sync_playwright() as pw:

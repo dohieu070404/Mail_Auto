@@ -13,7 +13,7 @@ from openpyxl import Workbook, load_workbook
 from maildesk.domain import DRAFT, PENDING, DONE, FAILED
 from maildesk.importer import HEADERS
 from maildesk.password_dialog import MASK, PasswordDialog
-from maildesk.signup import BLOCKED
+from maildesk.signup import BLOCKED, SIGNUP_HELP
 from maildesk.store import Store
 from maildesk.ui import Desk, PAGE, SCOPE
 
@@ -102,7 +102,7 @@ class Desktop(unittest.TestCase):
                 self.ui.create_gmail()
             run.assert_called_once()
 
-    def test_signup_dialog_and_reuse_after_rejection(self):
+    def test_signup_dialog_and_help_after_rejection(self):
         self.ui.name.set("Đỗ An")
 
         def fill_options():
@@ -117,7 +117,7 @@ class Desktop(unittest.TestCase):
                 patch("maildesk.ui.messagebox.askyesno", return_value=True), \
                 patch("maildesk.ui.webbrowser.open", return_value=True) as browser:
             self.ui.create_gmail()
-            browser.assert_called_once()
+            browser.assert_called_once_with(SIGNUP_HELP, new=2)
             self.assertEqual(run.call_args.args[-1]["year"], "2000")
             self.assertIn("nữ", run.call_args.args[-1]["gender"])
             idx = self.ui.selected()
@@ -128,6 +128,19 @@ class Desktop(unittest.TestCase):
             run.assert_called_once()
             self.assertEqual(browser.call_count, 2)
             self.assertEqual(len(self.db.rows()), 1)
+
+    def test_decline_help_after_rejection(self):
+        idx = self.add()
+        before = self.db.get(idx)
+        with patch("maildesk.ui.signup_options", return_value=(True, {})), \
+                patch("maildesk.ui.run_signup", return_value=BLOCKED) as run, \
+                patch("maildesk.ui.messagebox.askyesno", return_value=False), \
+                patch("maildesk.ui.webbrowser.open") as browser:
+            self.ui.resume_signup()
+            run.assert_called_once()
+            browser.assert_not_called()
+        self.assertEqual(self.db.get(idx), before)
+        self.assertIn("từ chối", self.ui.status.get())
 
     def test_resume_rechecks_row_before_reading_password(self):
         idx = self.add()

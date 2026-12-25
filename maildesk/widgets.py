@@ -149,7 +149,7 @@ def signup_options(root, theme, name, address, *, saved=False):
     fields.columnconfigure((0, 1), weight=1)
     theme.label(panel, "Ngày sinh và giới tính không lưu vào sổ. Chọn Tự điền để điền thông tin "
                 "và mật khẩu trên Google qua Chrome hoặc Edge. Một số bước sẽ tự bấm Tiếp theo. "
-                "Bạn tự xác minh và xem điều khoản. Nếu Google chặn, chọn Mở thủ công.",
+                "Bạn tự xác minh và xem điều khoản. Google quyết định việc tạo tài khoản.",
                 13, color=MUTED, wraplength=p(480), justify="left").pack(anchor="w", pady=p(8))
     result = None
 

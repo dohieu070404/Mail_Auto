@@ -3,9 +3,10 @@ from datetime import date, datetime
 from urllib.parse import urlsplit
 
 SIGNUP = "https://accounts.google.com/signup"
+SIGNUP_HELP = "https://support.google.com/accounts/answer/27441?hl=vi"
 MANUAL = "Tiếp tục trong trình duyệt. Bạn tự nhập thông tin cá nhân, xác minh và xem điều khoản."
-BLOCKED = ("Google từ chối phiên đăng ký. Đã dừng tự điền. Đóng phiên rồi chọn "
-           "Mở đăng ký Google để tự đăng ký bằng trình duyệt mặc định.")
+BLOCKED = ("Google đã từ chối yêu cầu đăng ký. MailDesk đã dừng tự điền. "
+           "Đóng phiên để quay lại dòng dự kiến.")
 INVALID = "Google báo lỗi trên biểu mẫu. Kiểm tra dòng cảnh báo và sửa trực tiếp trên trang."
 VERIFY = "Hãy tự xác minh trên Google. Đừng nhập mã xác minh vào MailDesk."
 PROFILE = "Kiểm tra ngày sinh, giới tính trên Google và bấm Tiếp theo."
@@ -43,7 +44,15 @@ def profile_fields(birthday, gender):
 # trong tài liệu để tránh điền sang trang khác khi trình duyệt chuyển bước.
 _FORM = r"""({step, values}) => {
     if (location.origin !== 'https://accounts.google.com' || window !== top) return 'manual';
-    if (!location.pathname.split('/').includes('signup')) return 'manual';
+    const path = location.pathname.split('/');
+    const signup = path.includes('signup');
+    if (!signup && !path.some(part => /^(error|errorpage)$/i.test(part))) return 'manual';
+    // Có trang chỉ đặt chữ "Lỗi" trong h1, còn thông báo nằm ở div/span.
+    // Chỉ trả về trạng thái. Không gửi nội dung trang về ứng dụng.
+    const text = (document.body?.innerText || '').normalize('NFC').replace(/\s+/g, ' ');
+    if (/không thể tạo tài khoản google cho bạn|could(?: not|n['’]t) create your google account/i.test(text))
+        return 'blocked';
+    if (!signup) return 'manual';
     const visible = e => e && e.getClientRects().length && getComputedStyle(e).visibility === 'visible';
     const find = selector => [...document.querySelectorAll(selector)].find(visible);
     const notices = [...document.querySelectorAll('h1,h2,[role="heading"],[role="alert"],p')]
@@ -109,7 +118,7 @@ def fill_step(page, completed, name, username, password, profile=None):
     path = url.path.split("/")
     if "rejected" in path or "denied" in path:
         return BLOCKED
-    if "signup" not in path:
+    if "signup" not in path and not any(part.lower() in ("error", "errorpage") for part in path):
         return MANUAL
     step = page.evaluate(_FORM, {})
     if step in completed:
@@ -160,23 +169,27 @@ def run_signup(name, address, password, stop, notify, profile=None):
                 page.goto(SIGNUP, wait_until="commit", timeout=20000)
                 completed = set()
                 previous = None
+                blocked = False
                 while not stop.is_set() and not page.is_closed():
                     try:
                         page.wait_for_timeout(500)
                         if stop.is_set():
                             break
-                        if previous == BLOCKED:
+                        if blocked:
                             continue
                         status = fill_step(page, completed, name, address.partition("@")[0], password, profile)
+                        blocked = status == BLOCKED
                     except Error:
                         # Đang điều hướng hoặc người dùng vừa đóng cửa sổ.
                         if not browser.is_connected() or page.is_closed():
                             break
+                        if blocked:
+                            continue
                         status = MANUAL
                     if status != previous:
                         notify(status)
                         previous = status
-                if previous == BLOCKED:
+                if blocked:
                     return BLOCKED
             finally:
                 browser.close()

@@ -2,11 +2,21 @@
 
 Ngày 25/12/2026. Mọi cơ sở dữ liệu và địa chỉ dùng trong các phép thử đều nằm trong hồ sơ tạm. Trình duyệt được giả lập khi kiểm thử nút đăng ký. Không tạo tài khoản thật hay kết nối đến hộp thư.
 
+## Bản xử lý thông báo từ chối ngày 25/12/2026
+
+**59/59 bài kiểm thử đạt** trong 20,981 giây với `MAILDESK_TEST_BROWSER=1`. Hai tệp `MailDesk.exe` ở thư mục gốc và `dist` giống nhau, mỗi tệp 51.502.895 byte.
+
+SHA-256 của bản hiện tại là `8ee4c48c4ef646730fa4cb2b36fe2af010f10b2838c04a819a07b96728004222`.
+
+- Tái hiện thông báo từ chối dưới tiêu đề “Lỗi” trong trang giả lập. Kiểm tra cả văn bản bị chia giữa nhiều thẻ, khoảng trắng đặc biệt và thông báo ẩn. Khi thấy lỗi, ứng dụng dừng trước khi điền và không bấm Tiếp theo.
+- Đóng phiên giữ nguyên dòng dự kiến. Nếu đồng ý, ứng dụng mở hướng dẫn của Google. Nếu từ chối, ứng dụng không mở trang nào. Không thử tạo tài khoản thật.
+- Mã biên dịch trong EXE khớp mã nguồn. Kiểm thử giao diện dùng bản Python. Chưa chạy EXE mới vì Windows Application Control chặn các bản trước trên máy này.
+
 ## Bản có nút Xóa dòng và tùy chọn tự điền ngày 25/12/2026
 
 **57/57 bài kiểm thử đạt** trong 18,304 giây khi chạy `build.cmd` với `MAILDESK_TEST_BROWSER=1`. Hai bản `MailDesk.exe` trong thư mục gốc và `dist` trùng nhau, mỗi tệp 51.501.242 byte.
 
-SHA-256 của bản hiện tại là `7b09ca9c0b961c6a8b4a029284c3545c54523261490be4d31e6b4dc3bd0cd228`.
+SHA-256 của bản này là `7b09ca9c0b961c6a8b4a029284c3545c54523261490be4d31e6b4dc3bd0cd228`.
 
 - Kiểm tra hủy xóa, xóa dòng đang sửa, xóa trong kho, dọn lịch sử và lựa chọn cũ, phát hiện thay đổi đồng thời và hoàn tác khi gặp lỗi SQLite.
 - Kiểm tra trường chưa sẵn sàng, ngày sinh, giới tính, cảnh báo xác minh và thông báo từ chối trên các trang giả lập. Chạy riêng luồng Tk đến trình duyệt với lỗi “Không thể tạo tài khoản”. Ứng dụng dừng tự điền, giữ một dòng dự kiến và hỏi trước khi mở thủ công. Lệnh mở trang thủ công được giả lập. Chưa kiểm thử đăng ký thật trên Google.

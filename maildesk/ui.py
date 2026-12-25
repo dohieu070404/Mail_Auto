@@ -17,7 +17,7 @@ from .domain import (DONE, DRAFT, FAILED, PENDING, STATES, clean_name, gmail_add
 from .importer import commit_preview, preview
 from .password_dialog import MASK, PasswordDialog
 from .report import export_confirmed, save_template
-from .signup import BLOCKED, SIGNUP, run_signup
+from .signup import BLOCKED, SIGNUP, SIGNUP_HELP, run_signup
 from .store import Store
 from .widgets import (COLORS, EDGE, INK, MUTED, NAVY, PAPER, WHITE,
                       Theme, details, review, run_task, signup_options)
@@ -518,11 +518,17 @@ class Desk:
             self.busy = False
         self.status.set(f"Dòng #{idx} vẫn chưa xác nhận. Chỉ bấm Xác nhận sau khi vào được Gmail.")
         if error == BLOCKED:
-            self.status.set("Google từ chối phiên tự điền. Chọn Mở đăng ký Google để thử thủ công.")
-            if messagebox.askyesno("Google từ chối phiên đăng ký",
-                                   "Đã dừng tự điền. Bạn có muốn mở trang đăng ký trong trình duyệt "
-                                   "mặc định để tự nhập thông tin cho dòng này?", parent=self.root):
-                self.open_signup()
+            self.status.set(f"Google từ chối đăng ký. Đã giữ dòng #{idx} và dừng tự điền.")
+            if messagebox.askyesno(
+                    "Google từ chối đăng ký",
+                    f"MailDesk đã giữ dòng #{idx} và mật khẩu trên máy. "
+                    "Địa chỉ này chưa được xác nhận.\n\n"
+                    "Thông báo của Google không cho biết chính xác nguyên nhân. "
+                    "Nếu đăng ký thủ công cũng bị từ chối, hãy dừng thử lại và xem mục "
+                    "trợ giúp về tạo tài khoản.\n\nMở hướng dẫn của Google?",
+                    default="no", parent=self.root):
+                if not webbrowser.open(SIGNUP_HELP, new=2):
+                    raise ValueError("Không mở được hướng dẫn. Truy cập " + SIGNUP_HELP)
             return
         if error:
             raise ValueError(error)
@@ -537,10 +543,11 @@ class Desk:
         t.label(box, row["proposed"], 18, True, NAVY).pack(anchor="w")
         t.label(box, textvariable=status, color=INK, wraplength=p(480),
                 justify="left").pack(anchor="w", pady=p(12))
-        t.label(box, "Nếu Google đề xuất địa chỉ, chọn tạo địa chỉ riêng để dùng tên ở trên. "
+        guidance = t.label(box, "Nếu Google đề xuất địa chỉ, chọn tạo địa chỉ riêng để dùng tên ở trên. "
                 "Khi hoàn tất, ghi nhớ Gmail thực tế và đóng cửa sổ đăng ký. "
                 "Sau đó bấm Xác nhận trong MailDesk. Đóng cửa sổ sẽ kết thúc phiên tạm.",
-                13, color=MUTED, wraplength=p(480), justify="left").pack(anchor="w")
+                13, color=MUTED, wraplength=p(480), justify="left")
+        guidance.pack(anchor="w")
         stop = threading.Event()
         updates = queue.SimpleQueue()
 
@@ -555,8 +562,9 @@ class Desk:
 
         actions = tk.Frame(box, bg=WHITE)
         actions.pack(side="bottom", fill="x")
-        ttk.Button(actions, text="Sao chép mật khẩu", style="Soft.TButton",
-                   command=copy_password).pack(side="left")
+        copy_btn = ttk.Button(actions, text="Sao chép mật khẩu", style="Soft.TButton",
+                              command=copy_password)
+        copy_btn.pack(side="left")
         finish = ttk.Button(actions, text="Đóng phiên đăng ký", style="Chosen.TButton", command=cancel)
         finish.pack(side="right")
         win.protocol("WM_DELETE_WINDOW", cancel)
@@ -576,6 +584,11 @@ class Desk:
                     return
                 if not stop.is_set():
                     status.set(text)
+                    if text == BLOCKED:
+                        guidance.configure(text="MailDesk sẽ không gửi lại yêu cầu. "
+                                           "Sau khi đóng phiên, bạn có thể xem hướng dẫn của Google.")
+                        copy_btn.pack_forget()
+                        win.lift()
             win.after(100, poll)
 
         result = []

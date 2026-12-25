@@ -25,7 +25,8 @@ MailDesk hỗ trợ đăng ký từng tài khoản Gmail cá nhân trên Windows
 
 ### Khi Google từ chối hoặc một trường còn trống
 
-- **Không thể tạo tài khoản** là thông báo chung. Google có thể [chặn trình duyệt do phần mềm điều khiển](https://support.google.com/accounts/answer/7675428?hl=vi). Khi nhận diện được thông báo từ chối, MailDesk dừng tự điền. Đóng phiên rồi chọn mở thủ công khi được hỏi, hoặc chọn dòng cũ và bấm **Mở đăng ký Google**. Google vẫn có thể từ chối yêu cầu trong trình duyệt mặc định.
+- **“Rất tiếc, chúng tôi không thể tạo Tài khoản Google cho bạn”** là thông báo chung. MailDesk dừng tự điền khi nhận diện được thông báo, giữ nguyên dòng dự kiến và không gửi lại yêu cầu. Sau khi đóng phiên, bạn có thể mở [hướng dẫn tạo tài khoản của Google](https://support.google.com/accounts/answer/27441?hl=vi).
+- **Nếu đăng ký thủ công cũng bị từ chối**, hãy dừng thử lại. MailDesk không đọc nội dung trang ở chế độ thủ công. Bạn có thể dùng mục **Đăng lên cộng đồng trợ giúp** cuối trang hướng dẫn của Google. Chỉ nêu thông báo và bước gặp lỗi, tránh chia sẻ địa chỉ, ngày sinh, số điện thoại, mật khẩu hay mã xác minh.
 - **Ô không được điền** có thể do trang đang tải, kiểu ô không được hỗ trợ hoặc đã có dữ liệu. Nếu cần mở lại biểu mẫu, chọn dòng dự kiến có mật khẩu và bấm **Tự điền** cạnh **Kho lưu trữ**. Đây là phiên đăng ký mới dùng cùng dòng và mật khẩu đã lưu. Không dùng lại mật khẩu của tài khoản khác.
 - **Tên đã được sử dụng** cần chọn tên khác trên trang Google. MailDesk chỉ kiểm tra trùng với sổ trên máy. Với lỗi số điện thoại, làm theo [hướng dẫn xác minh của Google](https://support.google.com/accounts/answer/114129?hl=vi).
 
