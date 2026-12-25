@@ -2,7 +2,17 @@
 
 Ngày 25/12/2026. Mọi cơ sở dữ liệu và địa chỉ dùng trong các phép thử đều nằm trong hồ sơ tạm. Trình duyệt được giả lập khi kiểm thử nút đăng ký. Không tạo tài khoản thật hay kết nối đến hộp thư.
 
-## Bản có mật khẩu trên Windows 11 ngày 25/12/2026
+## Bản đóng gói hiện tại ngày 25/12/2026
+
+**44/44 bài kiểm thử đạt** trong 11,809 giây khi chạy lại sau khi đóng gói. Hai tệp `MailDesk.exe` ở thư mục gốc và trong `dist` giống nhau, mỗi tệp có dung lượng 14.155.453 byte.
+
+SHA-256 của bản hiện tại là `ea198232da245f09c039db1260abb19bccfca4a2f7084896f496e286e0bfa5a3`.
+
+- Đã kiểm tra checksum PE của tệp GUI x64. Mã đã biên dịch của `main.py` và toàn bộ mô-đun trong `maildesk` khớp mã nguồn.
+- Đã tạo và kiểm tra đường dẫn đích, thư mục làm việc và tham số của cả hai lối tắt. Windows Application Control chặn `MailDesk.exe` nên chưa xác nhận được giao diện qua `MailDesk.lnk`.
+- Mở `MailDesk - Python.lnk` với thư mục dữ liệu tạm đã tạo cơ sở dữ liệu và hiển thị cửa sổ chính. Cửa sổ phản hồi và đóng bình thường.
+
+## Bản có mật khẩu trên Windows 11 trước lần đóng gói lại ngày 25/12/2026
 
 **44/44 bài đạt** trong 11,173 giây khi chạy `build.cmd` với Python 3.12.10 x64 và Tk 8.6.15. Đã chạy thêm hai phiên `main.py` trên cùng hồ sơ tạm. Sau khi thêm dự kiến, xác nhận bằng địa chỉ khác rồi mở lại, chương trình chọn đúng tài khoản và đọc được đúng mật khẩu ban đầu.
 

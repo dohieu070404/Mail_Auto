@@ -8,7 +8,10 @@ Sổ quản lý đăng ký Gmail cá nhân cho Windows 10/11 x64. Bạn chuẩn 
 
 **Chạy từ mã nguồn.** Giải nén toàn bộ ZIP, cài Python 3.12 x64 kèm Tcl/Tk, pip và Python Launcher hoặc thêm Python vào PATH. Mở thư mục chứa `main.py` rồi nhấp đúp `run.cmd`. Lần đầu cần mạng để cài các gói trong `.venv`. Những lần sau có thể làm việc ngoại tuyến. Chỉ thao tác đăng ký cần Internet.
 
-**Lối tắt trên Windows.** Chạy `.\create-shortcuts.ps1` trong PowerShell tại thư mục dự án để tạo `MailDesk.lnk` trỏ đến EXE. Nếu đã chạy `setup.cmd`, bạn cũng có `MailDesk - Python.lnk` để mở `main.py` bằng Python trong `.venv`. Các lối tắt dùng đường dẫn riêng trên máy nên cần tạo lại sau khi tải dự án hoặc đổi thư mục. Nếu Windows chặn EXE chưa ký, có thể dùng bản mã nguồn theo chính sách máy.
+**Lối tắt trên Windows.** Chạy `.\create-shortcuts.ps1` trong PowerShell tại thư mục dự án. Tạo lại lối tắt sau khi tải dự án hoặc di chuyển thư mục vì mỗi lối tắt lưu đường dẫn trên máy.
+
+- `MailDesk.lnk` mở `MailDesk.exe` ở thư mục gốc.
+- `MailDesk - Python.lnk` mở `main.py` bằng Python trong `.venv`. Để tạo lối tắt này, chạy `setup.cmd` trước khi chạy script tạo lối tắt. Nếu Windows chặn EXE chưa ký và cho phép chạy mã nguồn, bạn có thể dùng lối tắt này hoặc mở `run.cmd`.
 
 ## Quy trình sử dụng
 
