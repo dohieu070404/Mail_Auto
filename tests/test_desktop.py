@@ -53,6 +53,38 @@ class Desktop(unittest.TestCase):
         self.ui.add()
         return self.ui.selected()
 
+    def test_create_gmail_cancel_and_save(self):
+        self.ui.name.set("Đỗ An")
+        with patch("maildesk.ui.messagebox.askokcancel", return_value=False), \
+                patch("maildesk.ui.run_signup") as run:
+            self.ui.create_button.invoke()
+            run.assert_not_called()
+            self.assertEqual(self.db.rows(), [])
+        self.assertTrue(self.ui.user.get().startswith("doan"))
+        with patch("maildesk.ui.messagebox.askokcancel", return_value=True), \
+                patch("maildesk.ui.run_signup", return_value=None) as run:
+            self.ui.create_button.invoke()
+            run.assert_called_once()
+            row = self.db.get(self.ui.selected())
+            self.assertEqual(row["state"], DRAFT)
+            self.assertEqual(run.call_args.args[:2], ("Đỗ An", row["proposed"]))
+            self.assertEqual(run.call_args.args[2],
+                             self.db.read_password(row["id"], expected=row["updated_at"]))
+            self.assertFalse(self.ui.busy)
+
+    def test_signup_error_keeps_draft(self):
+        self.ui.user.set("testform001")
+        with patch("maildesk.ui.messagebox.askokcancel", return_value=True), \
+                patch("maildesk.ui.run_signup", return_value="Không mở được phiên") as run:
+            with self.assertRaisesRegex(ValueError, "Không mở được phiên"):
+                self.ui.create_gmail()
+            self.assertEqual(self.db.get(self.ui.selected())["state"], DRAFT)
+            self.assertFalse(self.ui.busy)
+            self.ui.user.set("test.form001")
+            with self.assertRaises(ValueError):
+                self.ui.create_gmail()
+            run.assert_called_once()
+
     def test_edit_copy_cancel_and_reset(self):
         idx = self.add()
         self.ui.edit_btn.invoke()

@@ -1,6 +1,6 @@
 # MailDesk
 
-Sổ quản lý đăng ký Gmail cá nhân cho Windows 10/11 x64. Bạn chuẩn bị tên, tự đăng ký tại Google rồi lưu kết quả thực tế trong sổ. MailDesk chạy trên máy, không cần máy chủ, Docker hay Microsoft Excel.
+MailDesk hỗ trợ đăng ký từng tài khoản Gmail cá nhân trên Windows 10/11 x64. Ứng dụng có thể sinh địa chỉ dự kiến, tạo mật khẩu, điền biểu mẫu và lưu kết quả do bạn xác nhận. MailDesk chạy trên máy, không cần máy chủ, Docker hay Microsoft Excel.
 
 ## Bắt đầu
 
@@ -13,7 +13,17 @@ Sổ quản lý đăng ký Gmail cá nhân cho Windows 10/11 x64. Bạn chuẩn 
 - `MailDesk.lnk` mở `MailDesk.exe` ở thư mục gốc.
 - `MailDesk - Python.lnk` mở `main.py` bằng Python trong `.venv`. Để tạo lối tắt này, chạy `setup.cmd` trước khi chạy script tạo lối tắt. Nếu Windows chặn EXE chưa ký và cho phép chạy mã nguồn, bạn có thể dùng lối tắt này hoặc mở `run.cmd`.
 
-## Quy trình sử dụng
+## Tạo Gmail có hỗ trợ điền biểu mẫu
+
+1. Cài Chrome hoặc Edge. Nhập **Họ tên** theo thứ tự Việt Nam (từ cuối là tên) hoặc để trống để tự điền trên Google. Để trống **Tên Gmail** nếu muốn tự sinh tên. Bấm **Gợi ý** để thử tên khác.
+2. Chọn **Tạo Gmail** và kiểm tra địa chỉ trước khi bấm **OK**. MailDesk lưu một dự kiến và mật khẩu mới trên máy. Ứng dụng mở cửa sổ Chrome hoặc Edge riêng bằng Playwright và truy cập [trang tạo tài khoản Google](https://accounts.google.com/signup).
+3. Ở những bước nhận diện được, MailDesk điền họ tên, tên Gmail, mật khẩu và ô lặp lại mật khẩu rồi bấm **Tiếp theo** nếu có đúng một nút phù hợp. Mỗi nhóm trường chỉ được điền một lần. Bạn trực tiếp nhập ngày sinh và giới tính. Nếu Google đưa ra danh sách địa chỉ, chọn tạo địa chỉ riêng để hiện ô tên Gmail.
+4. Nếu tên bị từ chối, sửa trên trang Google. Nếu giao diện khác hoặc thiếu ô, tiếp tục thủ công. Nút **Sao chép mật khẩu** trong cửa sổ MailDesk giúp điền tay khi cần. Hãy tự thực hiện xác minh và quyết định có đồng ý điều khoản trên Google hay không. Không nhập mã xác minh vào MailDesk.
+5. Khi đã vào được hộp thư, ghi nhớ địa chỉ thực tế rồi đóng phiên đăng ký. Bấm **Xác nhận** trong MailDesk để lưu địa chỉ đó. Nếu đã đổi mật khẩu trong lúc đăng ký, cập nhật lại trong **Mật khẩu → Nhập khác**.
+
+**Giới hạn.** Cửa sổ riêng dùng phiên tạm. Đóng phiên sẽ đóng trình duyệt này. Dòng dự kiến vẫn còn kể cả khi mạng lỗi, Google chặn trình duyệt hoặc bạn hủy giữa chừng. MailDesk không tự xác nhận tài khoản. Nếu trình duyệt không mở được, dùng quy trình thủ công bên dưới với dòng đã lưu.
+
+## Đăng ký thủ công
 
 1. Nhập **Họ tên** rồi bấm **Gợi ý**, hoặc điền thẳng **Tên Gmail**. Có thể sửa gợi ý, nhập tên ngắn không kèm miền hoặc địa chỉ đầy đủ. Họ tên là tùy chọn.
 2. Bấm **Thêm dự kiến**. Trên Windows, MailDesk sinh mật khẩu riêng gồm 20 ký tự ngẫu nhiên cho mỗi dòng mới, gồm cả chữ hoa, chữ thường, số và ký tự đặc biệt. Tên hợp lệ trong sổ vẫn có thể bị Google từ chối.
@@ -87,6 +97,7 @@ Mở PowerShell trong thư mục mã nguồn có quyền ghi. Chạy lần lư�
 
 ```powershell
 .\setup.cmd
+$env:MAILDESK_TEST_BROWSER = "1"  # Kiểm tra thêm biểu mẫu giả lập trong Chrome hoặc Edge
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 .\run.cmd
 .\build.cmd
@@ -111,6 +122,7 @@ Get-FileHash .\dist\MailDesk.exe -Algorithm SHA256
 | --- | --- |
 | `main.py` | Khởi động, DPI và xử lý lỗi giao diện |
 | `maildesk/domain.py` | Chuẩn hóa tên, địa chỉ, thời gian và trạng thái |
+| `maildesk/signup.py` | Hỗ trợ điền từng biểu mẫu đăng ký trong Chrome hoặc Edge |
 | `maildesk/vault.py`, `maildesk/password_dialog.py` | Sinh, mã hóa và quản lý mật khẩu trên Windows |
 | `maildesk/store.py` | SQLite, nâng cấp, sao lưu, lịch sử, bộ lọc và giao dịch |
 | `maildesk/importer.py` | Kiểm tra tệp, xem trước và nhập Excel |

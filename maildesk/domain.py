@@ -1,6 +1,7 @@
 """Quy tắc cục bộ cho địa chỉ Gmail cá nhân."""
 from datetime import datetime, timezone
 import re
+import secrets
 import unicodedata
 
 DRAFT = "Dự kiến"
@@ -52,6 +53,16 @@ def fold(text):
 
 def suggest(name):
     return re.sub(r"[^a-z0-9]", "", fold(clean_name(name)))[:30]
+
+
+def new_username(name, used):
+    """Tên gợi ý khác các địa chỉ đã lưu, kể cả trong kho lưu trữ."""
+    base = suggest(name)[:23] or ("mail" + secrets.token_hex(3))
+    for _ in range(20):
+        candidate = base + f"{secrets.randbelow(10_000_000):07d}"
+        if candidate not in used:
+            return candidate
+    raise ValueError("Chưa tìm được tên khác trong sổ. Hãy nhập tên Gmail.")
 
 
 def utcnow():

@@ -1,23 +1,27 @@
-"""Cửa sổ quản lý Gmail. Các thao tác với Google hoàn toàn do người dùng thực hiện."""
+"""Cửa sổ quản lý và hỗ trợ đăng ký Gmail cá nhân."""
 from contextlib import closing
 import ctypes
+import gc
 from datetime import datetime
 from hashlib import sha256
 from pathlib import Path
+import queue
 import sqlite3
+import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, simpledialog, ttk
 import webbrowser
 
-from .domain import DONE, DRAFT, FAILED, PENDING, STATES, clean_name, local_time, suggest
+from .domain import (DONE, DRAFT, FAILED, PENDING, STATES, clean_name, gmail_address,
+                     local_time, new_username, suggest)
 from .importer import commit_preview, preview
 from .password_dialog import MASK, PasswordDialog
 from .report import export_confirmed, save_template
+from .signup import SIGNUP, run_signup
 from .store import Store
 from .widgets import (COLORS, EDGE, INK, MUTED, NAVY, PAPER, WHITE,
                       Theme, details, review, run_task)
 
-SIGNUP = "https://accounts.google.com/signup"
 ALL = "Tất cả"
 SCOPE = ("Tất cả đã xác nhận", "Theo bộ lọc")
 PAGE = 120
@@ -48,7 +52,7 @@ class Desk:
         self.state = tk.StringVar(root, state or ALL)
         self.scope = tk.StringVar(root, SCOPE[0])
         self.summary = tk.StringVar(root)
-        initial = "Chọn một dòng rồi bấm Mật khẩu để xem hoặc thay mật khẩu lưu trên máy. Tự đăng ký tại Google."
+        initial = "Bấm Tạo Gmail để tự sinh tên và mật khẩu. Bạn tự xác minh và xem điều khoản trên Google."
         if store.backup_path:
             initial = "Đã nâng cấp và sao lưu dữ liệu cũ trong thư mục MailDesk trên máy."
         self.status = tk.StringVar(root, initial)
@@ -132,11 +136,13 @@ class Desk:
         self.email_input = ttk.Entry(panel, textvariable=self.user, width=14, font=t.font())
         self.email_input.grid(row=0, column=4, sticky="ew", padx=p(8))
         self.email_input.bind("<Return>", lambda _: self.invoke(self.add))
-        self.save_button = self.button(panel, "+  Thêm dự kiến", self.add, "Main")
+        self.save_button = self.button(panel, "+  Thêm dự kiến", self.add, "Soft")
         self.save_button.grid(row=0, column=5)
         self.cancel_button = self.button(panel, "Hủy", self.start_new)
         self.cancel_button.grid(row=0, column=6, padx=(p(6), 0))
         self.cancel_button.grid_remove()
+        self.create_button = self.button(panel, "Tạo Gmail", self.create_gmail, "Main")
+        self.create_button.grid(row=0, column=6, padx=(p(6), 0))
         panel.columnconfigure(1, weight=3)
         panel.columnconfigure(4, weight=4)
 
@@ -298,7 +304,7 @@ class Desk:
             elif archived:
                 message = "Kho lưu trữ đang trống."
             else:
-                message = ("Chưa có địa chỉ\nNhập tên Gmail rồi nhấn Enter hoặc chọn Nhập Excel.")
+                message = "Chưa có địa chỉ\nBấm Tạo Gmail để bắt đầu hoặc Nhập Excel để thêm dự kiến."
             self.empty.configure(text=message)
             self.empty.place(relx=.5, rely=.56, anchor="center")
         self.caption.configure(text="Kho lưu trữ" if archived else "Danh sách")
@@ -348,8 +354,9 @@ class Desk:
     def propose(self):
         name = clean_name(self.name.get())
         proposed = suggest(name)
-        if not proposed:
-            raise ValueError("Nhập họ tên để tạo gợi ý.")
+        used = self.store.keys()
+        if len(proposed) < 6 or proposed in used or proposed == self.user.get():
+            proposed = new_username(name, used)
         self.user.set(proposed)
         self.email_input.focus_set()
         self.email_input.icursor("end")
@@ -360,6 +367,7 @@ class Desk:
         self.name.set("")
         self.user.set("")
         self.save_button.configure(text="+  Thêm dự kiến")
+        self.create_button.grid()
         self.cancel_button.grid_remove()
         self.email_input.focus_set()
         self.status.set("Nhập tên hoặc địa chỉ @gmail.com để thêm dự kiến trên máy.")
@@ -374,6 +382,7 @@ class Desk:
         self.email_input.focus_set()
         self.email_input.select_range(0, "end")
         self.save_button.configure(text=f"Lưu #{row['id']}")
+        self.create_button.grid_remove()
         self.cancel_button.grid()
         self.status.set(f"Đang sửa dự kiến #{row['id']} trên máy. Nhấn Enter để lưu hoặc chọn Hủy.")
 
@@ -443,6 +452,94 @@ class Desk:
         self.refresh()
         verb = "khôi phục" if self.archived else "lưu trữ"
         self.status.set(f"Đã {verb} dòng #{idx} trên máy. Tài khoản Google không thay đổi.")
+
+    def create_gmail(self):
+        if self.editing:
+            raise ValueError("Hãy lưu hoặc hủy chỉnh sửa trước khi tạo Gmail.")
+        name = clean_name(self.name.get())
+        raw = self.user.get().strip() or new_username(name, self.store.keys())
+        address, _ = gmail_address(raw)
+        self.user.set(address.split("@")[0])
+        if not messagebox.askokcancel(
+                "Tạo Gmail cá nhân",
+                f"{name or 'Nhập họ tên trên Google'}\n{address}\n\n"
+                "MailDesk sẽ lưu dự kiến và mật khẩu mới trên máy, mở Chrome hoặc Edge "
+                "và điền các trường nhận diện được trên trang đăng ký Google. "
+                "Các bước đã điền có thể tự chuyển sang trang tiếp theo.\n\n"
+                "Bạn tự nhập ngày sinh, giới tính, xác minh và quyết định đồng ý điều khoản. "
+                "Tiếp tục?", parent=self.root):
+            return
+        self.add()
+        idx = self.selected()
+        row = self.cached[idx]
+        password = self.store.read_password(idx, expected=row["updated_at"])
+        self.busy = True
+        try:
+            error = self._signup_window(row, password)
+        finally:
+            self.busy = False
+        self.status.set(f"Đã lưu dự kiến #{idx}. Chỉ bấm Xác nhận sau khi vào được Gmail.")
+        if error:
+            raise ValueError(error)
+
+    def _signup_window(self, row, password):
+        gc.collect()
+        t, p = self.theme, self.theme.px
+        win = t.modal(self.root, "Đăng ký Gmail", 550, 345)
+        box = tk.Frame(win, bg=WHITE, padx=p(20), pady=p(16))
+        box.pack(fill="both", expand=True)
+        status = tk.StringVar(win, "Đang mở trình duyệt…")
+        t.label(box, row["proposed"], 18, True, NAVY).pack(anchor="w")
+        t.label(box, textvariable=status, color=INK, wraplength=p(480),
+                justify="left").pack(anchor="w", pady=p(12))
+        t.label(box, "Nếu Google đề xuất địa chỉ, chọn tạo địa chỉ riêng để dùng tên ở trên. "
+                "Khi hoàn tất, ghi nhớ Gmail thực tế và đóng cửa sổ đăng ký. "
+                "Sau đó bấm Xác nhận trong MailDesk. Đóng cửa sổ sẽ kết thúc phiên tạm.",
+                13, color=MUTED, wraplength=p(480), justify="left").pack(anchor="w")
+        stop = threading.Event()
+        updates = queue.SimpleQueue()
+
+        def cancel(*_):
+            stop.set()
+            status.set("Đang đóng trình duyệt…")
+            finish.configure(state="disabled")
+
+        def copy_password():
+            self._copy_password(password)
+            status.set("Đã sao chép. Lịch sử clipboard có thể giữ lại mật khẩu.")
+
+        actions = tk.Frame(box, bg=WHITE)
+        actions.pack(side="bottom", fill="x")
+        ttk.Button(actions, text="Sao chép mật khẩu", style="Soft.TButton",
+                   command=copy_password).pack(side="left")
+        finish = ttk.Button(actions, text="Đóng phiên đăng ký", style="Chosen.TButton", command=cancel)
+        finish.pack(side="right")
+        win.protocol("WM_DELETE_WINDOW", cancel)
+        win.bind("<Escape>", cancel)
+
+        def worker():
+            error = run_signup(row["name"], row["proposed"], password, stop,
+                               lambda text: updates.put((False, text)))
+            updates.put((True, error))
+
+        def poll():
+            while not updates.empty():
+                done, text = updates.get()
+                if done:
+                    result.append(text)
+                    win.destroy()
+                    return
+                if not stop.is_set():
+                    status.set(text)
+            win.after(100, poll)
+
+        result = []
+        thread = threading.Thread(target=worker, name="MailDesk-Signup")
+        thread.start()
+        win.after(100, poll)
+        self.root.wait_window(win)
+        thread.join()
+        return result[0]
 
     def open_signup(self):
         idx = self.selected()
