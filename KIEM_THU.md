@@ -2,11 +2,21 @@
 
 Ngày 25/12/2026. Mọi cơ sở dữ liệu và địa chỉ dùng trong các phép thử đều nằm trong hồ sơ tạm. Trình duyệt được giả lập khi kiểm thử nút đăng ký. Không tạo tài khoản thật hay kết nối đến hộp thư.
 
+## Bản có nút Xóa dòng và tùy chọn tự điền ngày 25/12/2026
+
+**57/57 bài kiểm thử đạt** trong 18,304 giây khi chạy `build.cmd` với `MAILDESK_TEST_BROWSER=1`. Hai bản `MailDesk.exe` trong thư mục gốc và `dist` trùng nhau, mỗi tệp 51.501.242 byte.
+
+SHA-256 của bản hiện tại là `7b09ca9c0b961c6a8b4a029284c3545c54523261490be4d31e6b4dc3bd0cd228`.
+
+- Kiểm tra hủy xóa, xóa dòng đang sửa, xóa trong kho, dọn lịch sử và lựa chọn cũ, phát hiện thay đổi đồng thời và hoàn tác khi gặp lỗi SQLite.
+- Kiểm tra trường chưa sẵn sàng, ngày sinh, giới tính, cảnh báo xác minh và thông báo từ chối trên các trang giả lập. Chạy riêng luồng Tk đến trình duyệt với lỗi “Không thể tạo tài khoản”. Ứng dụng dừng tự điền, giữ một dòng dự kiến và hỏi trước khi mở thủ công. Lệnh mở trang thủ công được giả lập. Chưa kiểm thử đăng ký thật trên Google.
+- Kiểm tra checksum PE x64 và mã biên dịch trong EXE khớp mã nguồn. Windows Application Control vẫn chặn EXE. Kết quả kiểm thử giao diện áp dụng cho bản Python.
+
 ## Bản có nút Tạo Gmail ngày 25/12/2026
 
 **50/50 bài kiểm thử đạt** trong 15,032 giây khi chạy `build.cmd` với `MAILDESK_TEST_BROWSER=1`. Hai bản `MailDesk.exe` trong thư mục gốc và `dist` trùng nhau, mỗi tệp 51.495.446 byte.
 
-SHA-256 của bản hiện tại là `de748059363725adf175d9a1a9cd9c7f5c3ffa2daa2ec7c84c2f4ca3ba9ac8f9`.
+SHA-256 của bản này là `de748059363725adf175d9a1a9cd9c7f5c3ffa2daa2ec7c84c2f4ca3ba9ac8f9`.
 
 - Kiểm tra giao diện Tk, sinh tên, hủy, trùng địa chỉ và lỗi trình duyệt. Thử biểu mẫu giả lập trong trình duyệt với mọi yêu cầu của trang do bộ kiểm thử xử lý tại chỗ. Kiểm tra không điền ở tên miền khác, không ghi đè dữ liệu đã nhập và không bấm nút đồng ý.
 - Chạy riêng luồng từ nút **Tạo Gmail** qua ba màn hình giả lập liên tiếp. Họ tên, tên Gmail và hai ô mật khẩu đều được điền đúng. Kết thúc phiên vẫn giữ trạng thái **Dự kiến**. Chưa kiểm thử trên trang Google thật hay tạo tài khoản thật.

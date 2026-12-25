@@ -17,10 +17,10 @@ from .domain import (DONE, DRAFT, FAILED, PENDING, STATES, clean_name, gmail_add
 from .importer import commit_preview, preview
 from .password_dialog import MASK, PasswordDialog
 from .report import export_confirmed, save_template
-from .signup import SIGNUP, run_signup
+from .signup import BLOCKED, SIGNUP, run_signup
 from .store import Store
 from .widgets import (COLORS, EDGE, INK, MUTED, NAVY, PAPER, WHITE,
-                      Theme, details, review, run_task)
+                      Theme, details, review, run_task, signup_options)
 
 ALL = "Tất cả"
 SCOPE = ("Tất cả đã xác nhận", "Theo bộ lọc")
@@ -168,6 +168,10 @@ class Desk:
         self.button(tools, "Xóa lọc", self.clear).pack(side="left", padx=p(6))
         self.archive_view = self.button(tools, "Kho lưu trữ", self.toggle_archive)
         self.archive_view.pack(side="left")
+        self.fill_btn = self.button(tools, "Tự điền", self.resume_signup, "Soft")
+        self.fill_btn.pack(side="left", padx=(p(8), 0))
+        self.delete_btn = self.button(tools, "Xóa dòng", self.delete, "Danger")
+        self.delete_btn.pack(side="left", padx=(p(8), 0))
 
     def _list(self):
         t = self.theme
@@ -184,7 +188,8 @@ class Desk:
             self.grid.tag_configure(state, foreground=INK if state == DRAFT else color)
         self.grid.bind("<<TreeviewSelect>>", self.enable)
         self.grid.bind("<Double-1>", lambda e: self.invoke(self.detail) if self.grid.identify_row(e.y) else None)
-        for key, act in (("<Return>", self.detail), ("<Control-c>", self.copy), ("<F2>", self.edit)):
+        for key, act in (("<Return>", self.detail), ("<Control-c>", self.copy),
+                         ("<F2>", self.edit), ("<Delete>", self.delete)):
             self.grid.bind(key, lambda _, action=act: self.invoke(action))
         self.empty = t.label(self.table, size=14, color=MUTED, justify="center")
 
@@ -348,6 +353,9 @@ class Desk:
                    draft, row, row)
         for btn, ok in zip(self.buttons, allowed):
             btn.configure(state="normal" if ok else "disabled")
+        self.delete_btn.configure(state="normal" if row else "disabled")
+        self.fill_btn.configure(state="normal" if draft and row["proposed"] and row["has_password"]
+                                else "disabled")
         self.archive_btn.configure(text="Khôi phục" if self.archived else "Lưu trữ")
         self.state_btn.configure(text="Đặt lại" if active and row["state"] == DONE else "Trạng thái ▾")
 
@@ -355,7 +363,7 @@ class Desk:
         name = clean_name(self.name.get())
         proposed = suggest(name)
         used = self.store.keys()
-        if len(proposed) < 6 or proposed in used or proposed == self.user.get():
+        if len(proposed) < 6 or proposed in used or proposed in ("postmaster", self.user.get()):
             proposed = new_username(name, used)
         self.user.set(proposed)
         self.email_input.focus_set()
@@ -446,43 +454,80 @@ class Desk:
 
     def archive(self):
         idx = self.selected()
-        self.store.archive(idx, not self.archived)
+        self.store.archive(idx, not self.archived, expected=self.cached[idx]["updated_at"])
         if self.editing and self.editing["id"] == idx:
             self.start_new()
         self.refresh()
         verb = "khôi phục" if self.archived else "lưu trữ"
         self.status.set(f"Đã {verb} dòng #{idx} trên máy. Tài khoản Google không thay đổi.")
 
+    def delete(self):
+        idx = self.selected()
+        row = self.cached[idx]
+        if not messagebox.askyesno(
+                "Xóa dòng khỏi MailDesk?",
+                f"#{idx}   {row['address'] or row['name']}\n\n"
+                "Xóa vĩnh viễn dòng này, mật khẩu và lịch sử trong sổ? "
+                "Bạn không thể khôi phục từ kho lưu trữ.\n\n"
+                "Tài khoản Google, bản sao lưu và tệp Excel đã xuất vẫn giữ nguyên.",
+                default="no", icon="warning", parent=self.root):
+            return
+        self.store.delete(idx, expected=row["updated_at"])
+        self._clear_password_clipboard()
+        if self.editing and self.editing["id"] == idx:
+            self.start_new()
+        self.refresh()
+        self.status.set(f"Đã xóa dòng #{idx} khỏi MailDesk. Tài khoản Google vẫn giữ nguyên.")
+
     def create_gmail(self):
         if self.editing:
             raise ValueError("Hãy lưu hoặc hủy chỉnh sửa trước khi tạo Gmail.")
         name = clean_name(self.name.get())
         raw = self.user.get().strip() or new_username(name, self.store.keys())
-        address, _ = gmail_address(raw)
+        address, key = gmail_address(raw)
+        if key == "postmaster":
+            raise ValueError("Google đã dành riêng tên này. Hãy bấm Gợi ý để chọn tên khác.")
         self.user.set(address.split("@")[0])
-        if not messagebox.askokcancel(
-                "Tạo Gmail cá nhân",
-                f"{name or 'Nhập họ tên trên Google'}\n{address}\n\n"
-                "MailDesk sẽ lưu dự kiến và mật khẩu mới trên máy, mở Chrome hoặc Edge "
-                "và điền các trường nhận diện được trên trang đăng ký Google. "
-                "Các bước đã điền có thể tự chuyển sang trang tiếp theo.\n\n"
-                "Bạn tự nhập ngày sinh, giới tính, xác minh và quyết định đồng ý điều khoản. "
-                "Tiếp tục?", parent=self.root):
+        options = signup_options(self.root, self.theme, name, address)
+        if options is None:
             return
         self.add()
-        idx = self.selected()
-        row = self.cached[idx]
+        self._begin_signup(self.cached[self.selected()], options)
+
+    def resume_signup(self):
+        if self.editing:
+            raise ValueError("Hãy lưu hoặc hủy chỉnh sửa trước khi tiếp tục.")
+        row = self._signup_row()
+        if not row["has_password"]:
+            raise ValueError("Hãy lưu mật khẩu trước khi tự điền.")
+        options = signup_options(self.root, self.theme, row["name"], row["proposed"], saved=True)
+        if options is not None:
+            self._begin_signup(row, options)
+
+    def _begin_signup(self, row, options):
+        automatic, profile = options
+        if not automatic:
+            self.open_signup()
+            return
+        idx = row["id"]
         password = self.store.read_password(idx, expected=row["updated_at"])
         self.busy = True
         try:
-            error = self._signup_window(row, password)
+            error = self._signup_window(row, password, profile)
         finally:
             self.busy = False
-        self.status.set(f"Đã lưu dự kiến #{idx}. Chỉ bấm Xác nhận sau khi vào được Gmail.")
+        self.status.set(f"Dòng #{idx} vẫn chưa xác nhận. Chỉ bấm Xác nhận sau khi vào được Gmail.")
+        if error == BLOCKED:
+            self.status.set("Google từ chối phiên tự điền. Chọn Mở đăng ký Google để thử thủ công.")
+            if messagebox.askyesno("Google từ chối phiên đăng ký",
+                                   "Đã dừng tự điền. Bạn có muốn mở trang đăng ký trong trình duyệt "
+                                   "mặc định để tự nhập thông tin cho dòng này?", parent=self.root):
+                self.open_signup()
+            return
         if error:
             raise ValueError(error)
 
-    def _signup_window(self, row, password):
+    def _signup_window(self, row, password, profile):
         gc.collect()
         t, p = self.theme, self.theme.px
         win = t.modal(self.root, "Đăng ký Gmail", 550, 345)
@@ -519,7 +564,7 @@ class Desk:
 
         def worker():
             error = run_signup(row["name"], row["proposed"], password, stop,
-                               lambda text: updates.put((False, text)))
+                               lambda text: updates.put((False, text)), profile)
             updates.put((True, error))
 
         def poll():
@@ -541,7 +586,7 @@ class Desk:
         thread.join()
         return result[0]
 
-    def open_signup(self):
+    def _signup_row(self):
         idx = self.selected()
         row = self.store.get(idx)
         if row["updated_at"] != self.cached[idx]["updated_at"]:
@@ -549,6 +594,10 @@ class Desk:
             raise ValueError("Dòng đã thay đổi. Hãy kiểm tra lại tài khoản trước khi đăng ký.")
         if self.archived or row["archived"] or row["state"] == DONE or not row["proposed"]:
             raise ValueError("Chọn một dự kiến chưa xác nhận trong danh sách chính.")
+        return row
+
+    def open_signup(self):
+        self._signup_row()
         if not webbrowser.open(SIGNUP, new=2):
             raise ValueError("Không mở được trình duyệt. Truy cập " + SIGNUP)
         self.status.set("Bạn tự đăng ký trong trình duyệt. Chỉ xác nhận sau khi vào được Gmail.")

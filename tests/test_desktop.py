@@ -13,6 +13,7 @@ from openpyxl import Workbook, load_workbook
 from maildesk.domain import DRAFT, PENDING, DONE, FAILED
 from maildesk.importer import HEADERS
 from maildesk.password_dialog import MASK, PasswordDialog
+from maildesk.signup import BLOCKED
 from maildesk.store import Store
 from maildesk.ui import Desk, PAGE, SCOPE
 
@@ -53,15 +54,31 @@ class Desktop(unittest.TestCase):
         self.ui.add()
         return self.ui.selected()
 
+    def test_delete_row_cancel_then_confirm(self):
+        self.assertTrue(self.ui.delete_btn.instate(["disabled"]))
+        idx = self.add()
+        self.ui.edit()
+        with patch("maildesk.ui.messagebox.askyesno", return_value=False) as ask:
+            self.ui.delete_btn.invoke()
+            self.assertEqual(ask.call_args.kwargs["default"], "no")
+            self.assertEqual(self.ui.selected(), idx)
+            self.assertEqual(len(self.db.rows()), 1)
+        with patch("maildesk.ui.messagebox.askyesno", return_value=True):
+            self.ui.delete_btn.invoke()
+        self.assertFalse(self.ui.grid.get_children())
+        self.assertFalse(self.db.rows())
+        self.assertIsNone(self.ui.editing)
+        self.assertTrue(self.ui.delete_btn.instate(["disabled"]))
+
     def test_create_gmail_cancel_and_save(self):
         self.ui.name.set("Đỗ An")
-        with patch("maildesk.ui.messagebox.askokcancel", return_value=False), \
+        with patch("maildesk.ui.signup_options", return_value=None), \
                 patch("maildesk.ui.run_signup") as run:
             self.ui.create_button.invoke()
             run.assert_not_called()
             self.assertEqual(self.db.rows(), [])
         self.assertTrue(self.ui.user.get().startswith("doan"))
-        with patch("maildesk.ui.messagebox.askokcancel", return_value=True), \
+        with patch("maildesk.ui.signup_options", return_value=(True, {})), \
                 patch("maildesk.ui.run_signup", return_value=None) as run:
             self.ui.create_button.invoke()
             run.assert_called_once()
@@ -74,7 +91,7 @@ class Desktop(unittest.TestCase):
 
     def test_signup_error_keeps_draft(self):
         self.ui.user.set("testform001")
-        with patch("maildesk.ui.messagebox.askokcancel", return_value=True), \
+        with patch("maildesk.ui.signup_options", return_value=(True, {})), \
                 patch("maildesk.ui.run_signup", return_value="Không mở được phiên") as run:
             with self.assertRaisesRegex(ValueError, "Không mở được phiên"):
                 self.ui.create_gmail()
@@ -84,6 +101,41 @@ class Desktop(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.ui.create_gmail()
             run.assert_called_once()
+
+    def test_signup_dialog_and_reuse_after_rejection(self):
+        self.ui.name.set("Đỗ An")
+
+        def fill_options():
+            win = next(w for w in self.root.winfo_children() if isinstance(w, tk.Toplevel))
+            next(w for w in children(win) if type(w) is ttk.Entry).insert(0, "29/02/2000")
+            next(w for w in children(win) if isinstance(w, ttk.Combobox)).set("Nữ")
+            next(w for w in children(win) if isinstance(w, ttk.Button)
+                 and w.cget("text") == "Tự điền").invoke()
+
+        self.root.after(120, fill_options)
+        with patch("maildesk.ui.run_signup", return_value=BLOCKED) as run, \
+                patch("maildesk.ui.messagebox.askyesno", return_value=True), \
+                patch("maildesk.ui.webbrowser.open", return_value=True) as browser:
+            self.ui.create_gmail()
+            browser.assert_called_once()
+            self.assertEqual(run.call_args.args[-1]["year"], "2000")
+            self.assertIn("nữ", run.call_args.args[-1]["gender"])
+            idx = self.ui.selected()
+            self.assertEqual(self.db.get(idx)["state"], DRAFT)
+            self.assertTrue(self.ui.fill_btn.instate(["!disabled"]))
+            with patch("maildesk.ui.signup_options", return_value=(False, {})):
+                self.ui.fill_btn.invoke()
+            run.assert_called_once()
+            self.assertEqual(browser.call_count, 2)
+            self.assertEqual(len(self.db.rows()), 1)
+
+    def test_resume_rechecks_row_before_reading_password(self):
+        idx = self.add()
+        self.db.archive(idx)
+        with patch("maildesk.ui.run_signup") as run, self.assertRaises(ValueError):
+            self.ui.resume_signup()
+        run.assert_not_called()
+        self.assertTrue(self.ui.fill_btn.instate(["disabled"]))
 
     def test_edit_copy_cancel_and_reset(self):
         idx = self.add()

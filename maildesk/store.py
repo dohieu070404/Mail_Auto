@@ -286,9 +286,20 @@ class Store:
             self._event(record_id, old["state"], state, now, "Đổi trạng thái")
             return self.get(record_id)
 
-    def archive(self, idx, archived=True):
+    def delete(self, idx, *, expected):
+        """Xóa một bản ghi và các tham chiếu trong cùng giao dịch."""
+        with self._write():
+            if self.get(idx)["updated_at"] != expected:
+                raise ValueError("Dòng đã thay đổi. Nhấn F5 và kiểm tra lại trước khi xóa.")
+            self.db.execute("UPDATE session SET selected=NULL WHERE selected=?", (idx,))
+            self.db.execute("DELETE FROM history WHERE account_id=?", (idx,))
+            self.db.execute("DELETE FROM accounts WHERE id=?", (idx,))
+
+    def archive(self, idx, archived=True, *, expected=None):
         with self._write():
             row = self.get(idx)
+            if expected is not None and row["updated_at"] != expected:
+                raise ValueError("Dòng đã thay đổi. Nhấn F5 và kiểm tra lại.")
             if bool(row["archived"]) == archived:
                 return
             now = utcnow()
@@ -298,7 +309,8 @@ class Store:
 
     def save_session(self, query, state, archived, selected):
         with self._write():
-            self.db.execute("INSERT OR REPLACE INTO session VALUES(1,?,?,?,?)",
+            self.db.execute("""INSERT OR REPLACE INTO session
+                            VALUES(1,?,?,?,(SELECT id FROM accounts WHERE id=?))""",
                             (query, state, int(archived), selected))
 
     def session(self):

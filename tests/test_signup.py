@@ -5,7 +5,8 @@ import unittest
 from unittest.mock import Mock, patch
 
 from maildesk.domain import gmail_address, new_username
-from maildesk.signup import ERROR, MANUAL, SIGNUP, fill_step, launch_browser, run_signup
+from maildesk.signup import (BLOCKED, ERROR, INVALID, MANUAL, SIGNUP, VERIFY, fill_step,
+                             launch_browser, profile_fields, run_signup)
 
 
 class Signup(unittest.TestCase):
@@ -28,6 +29,25 @@ class Signup(unittest.TestCase):
             self.assertEqual(run_signup("An", "demo123@gmail.com", "private",
                                         threading.Event(), Mock()), ERROR)
             self.assertNotIn("private", ERROR)
+
+    def test_birthday(self):
+        self.assertEqual(profile_fields("", ""), {})
+        for invalid in ("31/02/2004", "14/6", "12/12/2999"):
+            with self.assertRaises(ValueError):
+                profile_fields(invalid, "")
+
+    def test_block_stops_further_filling(self):
+        stop = threading.Event()
+        with patch("playwright.sync_api.sync_playwright"), \
+                patch("maildesk.signup.launch_browser") as launch, \
+                patch("maildesk.signup.fill_step", return_value=BLOCKED) as fill:
+            page = launch.return_value.new_page.return_value
+            page.is_closed.side_effect = [False, False, True]
+            notify = Mock()
+            self.assertEqual(run_signup("An", "abc123@gmail.com", "test", stop, notify), BLOCKED)
+            fill.assert_called_once()
+            notify.assert_called_once_with(BLOCKED)
+            launch.return_value.close.assert_called_once()
 
     @unittest.skipUnless(os.environ.get("MAILDESK_TEST_BROWSER") == "1", "Kiểm thử Chrome/Edge tùy chọn")
     def test_forms_offline(self):
@@ -62,14 +82,36 @@ class Signup(unittest.TestCase):
                 form(password)
                 self.assertTrue(clicked())
                 self.assertEqual(page.locator("input").last.input_value(), "test-only")
-                for html in ('<input name="Username" value="userchoice">',
-                             '<input autocomplete="one-time-code">' + password,
-                             '<input type="tel"><input name="firstName">',
-                             '<input name="Passwd" type="password">',
-                             '<input name="Username" aria-invalid="true">'):
-                    self.assertEqual(form(html, steps=set()), MANUAL)
+                for html, status in (
+                        ('<input name="Username" value="userchoice">', MANUAL),
+                        ('<input autocomplete="one-time-code">' + password, VERIFY),
+                        ('<input type="tel"><input name="firstName">', VERIFY),
+                        ('<input name="Passwd" type="password">', MANUAL),
+                        ('<input name="Username" aria-invalid="true">', INVALID),
+                        ('<div role="alert">Google từ chối yêu cầu</div>' + password, BLOCKED),
+                        ('<p>Yêu cầu của bạn đã bị từ chối</p>' + password, BLOCKED),
+                        ('<h1>Không thể tạo tài khoản Google</h1>' + password, BLOCKED)):
+                    self.assertEqual(form(html, steps=set()), status)
                     self.assertFalse(clicked())
+                pending = set()
+                form('<input id="username" disabled>', steps=pending)
+                self.assertFalse(pending)
+                form('<input id="username">', steps=pending)
+                self.assertTrue(clicked())
+                self.assertEqual(pending, {"username"})
+                page.set_content('<input id="day"><select id="month"><option value=""></option>'
+                                 '<option value="2">Tháng 2</option></select><input id="year">'
+                                 '<select id="gender"><option value=""></option>'
+                                 '<option value="f">Nữ</option></select>'
+                                 '<button onclick="this.disabled=true">Next</button>')
+                fill_step(page, set(), "An", "demo123", "test", profile_fields("29/02/2000", "Nữ"))
+                self.assertEqual(page.locator("input, select").evaluate_all("nodes => nodes.map(n => n.value)"),
+                                 ["29", "2", "2000", "f"])
+                self.assertFalse(clicked())
                 form('<input name="Username">', "Tôi đồng ý", set())
+                self.assertFalse(clicked())
+                page.goto("https://accounts.google.com/v3/signin/rejected")
+                self.assertEqual(form(password, steps=set()), BLOCKED)
                 self.assertFalse(clicked())
                 page.goto("https://example.org/signup")
                 form(password, steps=set())

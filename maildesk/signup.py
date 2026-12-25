@@ -1,34 +1,92 @@
 """Hỗ trợ điền một biểu mẫu đăng ký Gmail trong cửa sổ riêng."""
+from datetime import date, datetime
 from urllib.parse import urlsplit
 
 SIGNUP = "https://accounts.google.com/signup"
 MANUAL = "Tiếp tục trong trình duyệt. Bạn tự nhập thông tin cá nhân, xác minh và xem điều khoản."
+BLOCKED = ("Google từ chối phiên đăng ký. Đã dừng tự điền. Đóng phiên rồi chọn "
+           "Mở đăng ký Google để tự đăng ký bằng trình duyệt mặc định.")
+INVALID = "Google báo lỗi trên biểu mẫu. Kiểm tra dòng cảnh báo và sửa trực tiếp trên trang."
+VERIFY = "Hãy tự xác minh trên Google. Đừng nhập mã xác minh vào MailDesk."
+PROFILE = "Kiểm tra ngày sinh, giới tính trên Google và bấm Tiếp theo."
+GENDERS = {
+    "Nữ": ["nữ", "female"], "Nam": ["nam", "male"],
+    "Không muốn trả lời": ["không muốn trả lời", "không muốn cho biết", "rather not say"],
+}
+FILLED = {
+    "name": "Đã điền họ tên. Nếu trang chưa chuyển, kiểm tra lại rồi bấm Tiếp theo.",
+    "username": "Đã điền tên Gmail. Nếu Google báo trùng, hãy chọn tên khác trên trang.",
+    "password": "Đã điền mật khẩu. Bạn tự xác minh và xem điều khoản trên trang Google.",
+    "profile": PROFILE,
+}
 ERROR = ("Không mở được phiên điền tự động. Kiểm tra Chrome hoặc Edge và kết nối mạng. "
          "Bạn vẫn có thể chọn dòng đã lưu rồi bấm Mở đăng ký Google.")
+
+
+def profile_fields(birthday, gender):
+    """Chỉ dùng thông tin do người dùng cung cấp trong phiên đăng ký."""
+    fields = {}
+    if birthday.strip():
+        try:
+            birth = datetime.strptime(birthday.strip(), "%d/%m/%Y").date()
+        except ValueError:
+            raise ValueError("Nhập ngày sinh hợp lệ theo dạng ngày/tháng/năm.") from None
+        if birth > date.today():
+            raise ValueError("Ngày sinh không được ở tương lai.")
+        fields.update(day=str(birth.day), month=str(birth.month), year=str(birth.year))
+    if gender:
+        fields["gender"] = GENDERS[gender]
+    return fields
+
 
 # Chỉ thao tác với biểu mẫu đăng ký trên trang chính. Kiểm tra lại ngay
 # trong tài liệu để tránh điền sang trang khác khi trình duyệt chuyển bước.
 _FORM = r"""({step, values}) => {
-    if (location.origin !== 'https://accounts.google.com' ||
-        !location.pathname.split('/').includes('signup') || window !== top) return 'manual';
+    if (location.origin !== 'https://accounts.google.com' || window !== top) return 'manual';
+    if (!location.pathname.split('/').includes('signup')) return 'manual';
     const visible = e => e && e.getClientRects().length && getComputedStyle(e).visibility === 'visible';
     const find = selector => [...document.querySelectorAll(selector)].find(visible);
-    if (find('iframe[src*="recaptcha"],input[autocomplete="one-time-code"],input[type="tel"],' +
-             'input[aria-invalid="true"],[role="alert"]:not(:empty)')) return 'manual';
-    const first = find('input[name="firstName"]');
-    const last = find('input[name="lastName"]');
-    const user = find('input[name="Username"],input[name="username"]');
-    const pass = find('input[type="password"][name="Passwd"]');
-    const repeat = find('input[type="password"][name="PasswdAgain"],input[type="password"][name="ConfirmPasswd"]');
-    const current = first ? 'name' : user ? 'username' : pass && repeat ? 'password' : 'manual';
+    const notices = [...document.querySelectorAll('h1,h2,[role="heading"],[role="alert"],p')]
+        .filter(visible).map(e => e.innerText.replace(/\s+/g, ' '));
+    const refusals = [
+        /couldn.t create (your |a )?(google )?account|couldn.t sign you in|browser or app may not be secure/i,
+        /không thể tạo tài khoản|không thể đăng nhập|trình duyệt .*không an toàn/i,
+        /từ chối yêu cầu|yêu cầu .*bị từ chối|request (was )?(denied|rejected)/i
+    ];
+    if (notices.some(text => refusals.some(pattern => pattern.test(text))))
+        return 'blocked';
+    if (find('iframe[src*="recaptcha"],input[autocomplete="one-time-code"],input[type="tel"]'))
+        return 'verify';
+    if (find('input[aria-invalid="true"],select[aria-invalid="true"]') ||
+        find('[role="alert"]')?.innerText.trim()) return 'invalid';
+    const input = key => find('input[name="' + key + '" i],input[id="' + key + '" i]');
+    const first = input('firstName'), last = input('lastName');
+    const user = input('username');
+    const pass = input('Passwd');
+    const repeat = input('PasswdAgain') || input('ConfirmPasswd');
+    const day = input('day'), year = input('year');
+    const month = find('select#month,select[name="month" i]');
+    const gender = find('select#gender,select[name="gender" i]');
+    const current = first ? 'name' : day && year ? 'profile' : user ? 'username' :
+        pass?.type === 'password' && repeat?.type === 'password' ? 'password' : 'manual';
     if (!step || step !== current || current === 'manual') return current;
+    const genderOption = gender && values.gender && [...gender.options].find(o =>
+        !o.disabled && values.gender.includes(o.text.trim().toLowerCase()));
+    const monthOption = month && values.month && [...month.options].find(o =>
+        !o.disabled && Number(o.value) === Number(values.month));
     const pairs = step === 'name' ? [[first, values.first], [last, values.last]] :
+                  step === 'profile' ? [[day, values.day], [year, values.year],
+                                        [month, monthOption?.value], [gender, genderOption?.value]] :
                   step === 'username' ? [[user, values.username]] :
                   [[pass, values.password], [repeat, values.password]];
     const fields = pairs.filter(([e, v]) => v);
-    if (!fields.length || fields.some(([e]) => !e || e.disabled || e.readOnly || e.value)) return 'manual';
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    if (new Set(fields.map(([e]) => e)).size !== fields.length) return 'manual';
+    if (!fields.length || fields.some(([e]) => !e || e.disabled || e.readOnly || e.value ||
+        (e instanceof HTMLInputElement && !['text', 'password', 'number', 'email'].includes(e.type))))
+        return 'manual';
     for (const [e, v] of fields) {
+        const prototype = e instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+        const setter = Object.getOwnPropertyDescriptor(prototype, 'value').set;
         setter.call(e, v);
         e.dispatchEvent(new Event('input', {bubbles:true}));
         e.dispatchEvent(new Event('change', {bubbles:true}));
@@ -36,21 +94,28 @@ _FORM = r"""({step, values}) => {
     const next = [...document.querySelectorAll('button')].filter(b =>
         visible(b) && !b.disabled && b.getAttribute('aria-disabled') !== 'true' &&
         /^(Tiếp theo|Next)$/i.test(b.innerText.trim()));
-    if (next.length === 1 && fields.every(([e, v]) => e.isConnected && e.value === v && e.validity.valid)) {
+    if (!fields.every(([e, v]) => e.isConnected && e.value === v)) return 'manual';
+    if (step !== 'profile' && next.length === 1 && fields.every(([e]) => e.validity.valid)) {
         next[0].click();
     }
     return 'filled';
 }"""
 
 
-def fill_step(page, completed, name, username, password):
+def fill_step(page, completed, name, username, password, profile=None):
     url = urlsplit(page.url)
-    if (url.scheme != "https" or url.netloc != "accounts.google.com"
-            or "signup" not in url.path.split("/")):
+    if url.scheme != "https" or url.netloc != "accounts.google.com":
+        return MANUAL
+    path = url.path.split("/")
+    if "rejected" in path or "denied" in path:
+        return BLOCKED
+    if "signup" not in path:
         return MANUAL
     step = page.evaluate(_FORM, {})
-    if step in completed or step not in ("name", "username", "password"):
-        return MANUAL
+    if step in completed:
+        return "Bước này đã được điền một lần. Kiểm tra và tiếp tục trên Google."
+    if step not in FILLED:
+        return {"blocked": BLOCKED, "invalid": INVALID, "verify": VERIFY}.get(step, MANUAL)
     if step == "name":
         if not name:
             return "Nhập họ tên trên trang Google để tiếp tục."
@@ -58,15 +123,20 @@ def fill_step(page, completed, name, username, password):
         values = {"first": given, "last": family}
     elif step == "username":
         values = {"username": username}
+    elif step == "profile":
+        if not profile:
+            return PROFILE
+        values = profile
     else:
         values = {"password": password}
     # Không ghi đè chỉnh sửa hoặc tự gửi lại nếu Google từ chối.
-    completed.add(step)
-    if page.evaluate(_FORM, {"step": step, "values": values}) != "filled":
+    outcome = page.evaluate(_FORM, {"step": step, "values": values})
+    if outcome == "blocked":
+        return BLOCKED
+    if outcome != "filled":
         return MANUAL
-    return {"name": "Đã điền họ tên. Hãy nhập ngày sinh và giới tính trên trang Google.",
-            "username": "Đã điền tên Gmail. Nếu tên đã được dùng, hãy chọn tên khác trên trang Google.",
-            "password": "Đã điền mật khẩu. Bạn tự xác minh và xem điều khoản trên trang Google."}[step]
+    completed.add(step)
+    return FILLED[step]
 
 
 def launch_browser(playwright, *, headless=False):
@@ -79,7 +149,7 @@ def launch_browser(playwright, *, headless=False):
                 raise
 
 
-def run_signup(name, address, password, stop, notify):
+def run_signup(name, address, password, stop, notify, profile=None):
     """Chạy ngoài luồng Tk. Không đưa lỗi trình duyệt có thể chứa dữ liệu vào nhật ký."""
     try:
         from playwright.sync_api import Error, sync_playwright
@@ -95,7 +165,9 @@ def run_signup(name, address, password, stop, notify):
                         page.wait_for_timeout(500)
                         if stop.is_set():
                             break
-                        status = fill_step(page, completed, name, address.partition("@")[0], password)
+                        if previous == BLOCKED:
+                            continue
+                        status = fill_step(page, completed, name, address.partition("@")[0], password, profile)
                     except Error:
                         # Đang điều hướng hoặc người dùng vừa đóng cửa sổ.
                         if not browser.is_connected() or page.is_closed():
@@ -104,6 +176,8 @@ def run_signup(name, address, password, stop, notify):
                     if status != previous:
                         notify(status)
                         previous = status
+                if previous == BLOCKED:
+                    return BLOCKED
             finally:
                 browser.close()
     except Exception:

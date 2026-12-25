@@ -16,12 +16,18 @@ MailDesk hỗ trợ đăng ký từng tài khoản Gmail cá nhân trên Windows
 ## Tạo Gmail có hỗ trợ điền biểu mẫu
 
 1. Cài Chrome hoặc Edge. Nhập **Họ tên** theo thứ tự Việt Nam (từ cuối là tên) hoặc để trống để tự điền trên Google. Để trống **Tên Gmail** nếu muốn tự sinh tên. Bấm **Gợi ý** để thử tên khác.
-2. Chọn **Tạo Gmail** và kiểm tra địa chỉ trước khi bấm **OK**. MailDesk lưu một dự kiến và mật khẩu mới trên máy. Ứng dụng mở cửa sổ Chrome hoặc Edge riêng bằng Playwright và truy cập [trang tạo tài khoản Google](https://accounts.google.com/signup).
-3. Ở những bước nhận diện được, MailDesk điền họ tên, tên Gmail, mật khẩu và ô lặp lại mật khẩu rồi bấm **Tiếp theo** nếu có đúng một nút phù hợp. Mỗi nhóm trường chỉ được điền một lần. Bạn trực tiếp nhập ngày sinh và giới tính. Nếu Google đưa ra danh sách địa chỉ, chọn tạo địa chỉ riêng để hiện ô tên Gmail.
+2. Chọn **Tạo Gmail** và kiểm tra địa chỉ. Có thể nhập ngày sinh và giới tính để dùng trong phiên này. MailDesk không ghi hai thông tin này vào sổ. Chọn **Tự điền** để mở Chrome hoặc Edge riêng bằng Playwright, hoặc **Mở thủ công** để tự nhập trên [trang đăng ký chính thức](https://accounts.google.com/signup) trong trình duyệt mặc định. Cả hai lựa chọn đều lưu dự kiến và mật khẩu mới trên máy. Bấm **Hủy** để thoát trước khi lưu.
+3. Ở các bước nhận diện được, MailDesk điền họ tên, tên Gmail, mật khẩu và ô lặp lại mật khẩu rồi bấm **Tiếp theo** nếu có đúng một nút phù hợp. Mỗi nhóm trường chỉ được điền một lần. Ở trang thông tin cơ bản, hãy kiểm tra ngày sinh và giới tính, hoàn tất những ô còn trống rồi tự bấm **Tiếp theo**. Nếu Google đưa ra danh sách địa chỉ, chọn tạo địa chỉ riêng để hiện ô tên Gmail.
 4. Nếu tên bị từ chối, sửa trên trang Google. Nếu giao diện khác hoặc thiếu ô, tiếp tục thủ công. Nút **Sao chép mật khẩu** trong cửa sổ MailDesk giúp điền tay khi cần. Hãy tự thực hiện xác minh và quyết định có đồng ý điều khoản trên Google hay không. Không nhập mã xác minh vào MailDesk.
 5. Khi đã vào được hộp thư, ghi nhớ địa chỉ thực tế rồi đóng phiên đăng ký. Bấm **Xác nhận** trong MailDesk để lưu địa chỉ đó. Nếu đã đổi mật khẩu trong lúc đăng ký, cập nhật lại trong **Mật khẩu → Nhập khác**.
 
 **Giới hạn.** Cửa sổ riêng dùng phiên tạm. Đóng phiên sẽ đóng trình duyệt này. Dòng dự kiến vẫn còn kể cả khi mạng lỗi, Google chặn trình duyệt hoặc bạn hủy giữa chừng. MailDesk không tự xác nhận tài khoản. Nếu trình duyệt không mở được, dùng quy trình thủ công bên dưới với dòng đã lưu.
+
+### Khi Google từ chối hoặc một trường còn trống
+
+- **Không thể tạo tài khoản** là thông báo chung. Google có thể [chặn trình duyệt do phần mềm điều khiển](https://support.google.com/accounts/answer/7675428?hl=vi). Khi nhận diện được thông báo từ chối, MailDesk dừng tự điền. Đóng phiên rồi chọn mở thủ công khi được hỏi, hoặc chọn dòng cũ và bấm **Mở đăng ký Google**. Google vẫn có thể từ chối yêu cầu trong trình duyệt mặc định.
+- **Ô không được điền** có thể do trang đang tải, kiểu ô không được hỗ trợ hoặc đã có dữ liệu. Nếu cần mở lại biểu mẫu, chọn dòng dự kiến có mật khẩu và bấm **Tự điền** cạnh **Kho lưu trữ**. Đây là phiên đăng ký mới dùng cùng dòng và mật khẩu đã lưu. Không dùng lại mật khẩu của tài khoản khác.
+- **Tên đã được sử dụng** cần chọn tên khác trên trang Google. MailDesk chỉ kiểm tra trùng với sổ trên máy. Với lỗi số điện thoại, làm theo [hướng dẫn xác minh của Google](https://support.google.com/accounts/answer/114129?hl=vi).
 
 ## Đăng ký thủ công
 
@@ -44,6 +50,7 @@ MailDesk hỗ trợ đăng ký từng tài khoản Gmail cá nhân trên Windows
 - **Sửa** đưa họ tên và địa chỉ dự kiến của dòng chưa xác nhận lên thanh nhập. Chọn **Lưu** hoặc **Hủy**. Khi xác nhận địa chỉ khác, tên dự kiến vẫn còn ở cột riêng. **Sao chép** ưu tiên địa chỉ thực tế nếu đã xác nhận.
 - **Đặt lại** cần sự đồng ý của bạn. Sổ xóa địa chỉ thực tế, mật khẩu đã lưu và thời điểm xác nhận, đưa dòng về dự kiến và loại dòng khỏi những lần xuất sau. Báo cáo đã xuất vẫn giữ nội dung cũ.
 - **Lưu trữ** loại dòng khỏi danh sách chính và báo cáo. Vào **Kho lưu trữ**, chọn dòng rồi bấm **Khôi phục** để đưa trở lại. Dòng đã lưu trữ vẫn tham gia kiểm tra trùng. Các thao tác này chỉ ảnh hưởng sổ trên máy.
+- **Xóa dòng** hoặc phím **Delete** trong bảng sẽ hỏi xác nhận trước khi xóa hẳn dòng, mật khẩu và lịch sử khỏi sổ. Thao tác áp dụng cả trong kho lưu trữ. Không thể hoàn tác trong ứng dụng. Tài khoản Google, bản sao lưu và báo cáo Excel đã xuất vẫn giữ nguyên.
 - Tìm theo họ tên có hoặc không dấu, Gmail dự kiến, Gmail thực tế hay mã dòng. Các nút trạng thái hiển thị số lượng trong kết quả tìm kiếm của danh sách đang mở. Bấm một nút để lọc thêm. **Xóa lọc** trả về toàn bộ danh sách hiện tại.
 - Mỗi trang tối đa 120 dòng. Kéo đường phân cách tiêu đề để đổi độ rộng cột. Bấm đúp hoặc **Chi tiết** để xem đầy đủ, gồm thời gian tạo, cập nhật, xác nhận và lịch sử. Ứng dụng lưu bộ lọc, danh sách đang mở và dòng đang chọn khi bạn đóng cửa sổ bình thường.
 - Tên Gmail dùng chữ a–z, số và dấu chấm, tối thiểu 6 chữ hoặc số, tối đa 30 ký tự kể cả dấu chấm. Không chấp nhận dấu cộng, dấu chấm đầu/cuối, hai dấu chấm liền nhau hoặc miền khác. Khóa so trùng bỏ qua chữ hoa và dấu chấm ở phần tên, áp dụng cho cả hai cột địa chỉ.

@@ -4,10 +4,11 @@ import gc
 import queue
 import threading
 import tkinter as tk
-from tkinter import ttk
+from tkinter import messagebox, ttk
 
 from .domain import DONE, DRAFT, FAILED, PENDING, local_time
 from .importer import VALID, DUPLICATE, INVALID
+from .signup import GENDERS, profile_fields
 
 NAVY = "#112C49"
 PAPER = "#EEF3F8"
@@ -40,6 +41,7 @@ class Theme:
         self.button_style(s, "Bar", "#254666", WHITE, "#33597D", "#40617F")
         self.button_style(s, "Chosen", NAVY, WHITE, "#1D4268", NAVY)
         self.button_style(s, "Soft", "#E2F4F0", "#005F55", "#CFECE5", "#BCDFD7")
+        self.button_style(s, "Danger", "#FFF5F5", RED, "#FFE4E4", "#E6BBBB")
         for i, color in enumerate((INK, *COLORS.values())):
             self.button_style(s, f"State{i}", WHITE, color, "#E3EDF7", EDGE)
         for key in ("TEntry", "TCombobox"):
@@ -123,6 +125,54 @@ def _check_result(root, result, finished):
         root.after(35, _check_result, root, result, finished)
     else:
         finished.set(True)
+
+
+def signup_options(root, theme, name, address, *, saved=False):
+    """None khi hủy, hoặc (dùng tự điền, thông tin của riêng phiên này)."""
+    p = theme.px
+    win = theme.modal(root, "Tạo Gmail cá nhân", 555, 390)
+    panel = tk.Frame(win, bg=WHITE, padx=p(18), pady=p(15))
+    panel.pack(fill="both", expand=True)
+    theme.label(panel, address, 17, True, NAVY).pack(anchor="w")
+    action = "Dùng mật khẩu đã lưu của dòng này." if saved else "Lưu dự kiến và mật khẩu mới trên máy."
+    theme.label(panel, f"{name or 'Nhập họ tên trên Google'}\n{action}", 13, color=INK,
+                wraplength=p(475), justify="left").pack(anchor="w", pady=p(8))
+    theme.label(panel, "Tùy chọn cho phiên tự điền", 14, True).pack(anchor="w")
+    fields = tk.Frame(panel, bg=WHITE)
+    fields.pack(fill="x", pady=p(5))
+    theme.label(fields, "Ngày sinh (ngày/tháng/năm)", 12, color=MUTED).grid(row=0, column=0, sticky="w")
+    theme.label(fields, "Giới tính", 12, color=MUTED).grid(row=0, column=1, sticky="w")
+    birthday = ttk.Entry(fields, width=21)
+    birthday.grid(row=1, column=0, sticky="ew", padx=(0, p(12)))
+    gender = ttk.Combobox(fields, state="readonly", width=21, values=("", *GENDERS))
+    gender.grid(row=1, column=1, sticky="ew")
+    fields.columnconfigure((0, 1), weight=1)
+    theme.label(panel, "Ngày sinh và giới tính không lưu vào sổ. Chọn Tự điền để điền thông tin "
+                "và mật khẩu trên Google qua Chrome hoặc Edge. Một số bước sẽ tự bấm Tiếp theo. "
+                "Bạn tự xác minh và xem điều khoản. Nếu Google chặn, chọn Mở thủ công.",
+                13, color=MUTED, wraplength=p(480), justify="left").pack(anchor="w", pady=p(8))
+    result = None
+
+    def choose(automatic):
+        nonlocal result
+        try:
+            profile = profile_fields(birthday.get(), gender.get()) if automatic else {}
+        except ValueError as exc:
+            messagebox.showerror("Ngày sinh", str(exc), parent=win)
+            birthday.focus_set()
+            return
+        result = automatic, profile
+        win.destroy()
+
+    buttons = tk.Frame(panel, bg=WHITE)
+    buttons.pack(side="bottom", fill="x")
+    ttk.Button(buttons, text="Hủy", command=win.destroy).pack(side="left")
+    ttk.Button(buttons, text="Tự điền", style="Main.TButton",
+               command=lambda: choose(True)).pack(side="right")
+    ttk.Button(buttons, text="Mở thủ công", style="Soft.TButton",
+               command=lambda: choose(False)).pack(side="right", padx=p(8))
+    root.wait_window(win)
+    return result
 
 
 def run_task(root, theme, title, job):

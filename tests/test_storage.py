@@ -20,6 +20,41 @@ class TestStorage(unittest.TestCase):
         self.addCleanup(db.close)
         return db
 
+    def test_delete_archived_account_with_session(self):
+        db = self.open()
+        keep = db.add("keepuser")
+        idx = db.add("deleteuser")
+        db.update(idx, DONE, "confirmedname")
+        db.archive(idx)
+        db.save_session("delete", DONE, True, idx)
+        db.delete(idx, expected=db.get(idx)["updated_at"])
+        self.assertEqual(db.session(), ("delete", DONE, True, None))
+        self.assertFalse(db.history(idx))
+        self.assertTrue(db.history(keep))
+        self.assertEqual(db.keys(), {"keepuser"})
+        with self.assertRaises(ValueError):
+            db.get(idx)
+        db.save_session("", None, False, idx)
+        self.assertIsNone(db.session()[3])
+        db.add("confirmed.name")
+
+    def test_delete_conflict_and_rollback(self):
+        db = self.open()
+        idx = db.add("conflict01")
+        stale = db.get(idx)["updated_at"]
+        self.open().edit(idx, "newname01")
+        with self.assertRaises(ValueError):
+            db.delete(idx, expected=stale)
+        db.save_session("", None, False, idx)
+        before = db.history(idx)
+        db.db.execute("""CREATE TRIGGER stop_delete BEFORE DELETE ON accounts
+                         BEGIN SELECT RAISE(ABORT, 'cancel'); END""")
+        with self.assertRaises(sqlite3.IntegrityError):
+            db.delete(idx, expected=db.get(idx)["updated_at"])
+        self.assertEqual(db.history(idx), before)
+        self.assertEqual(db.session()[3], idx)
+        self.assertEqual(db.get(idx)["proposed"], "newname01@gmail.com")
+
     def legacy(self):
         db = sqlite3.connect(self.path)
         with db:
